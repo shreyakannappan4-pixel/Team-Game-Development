@@ -9,6 +9,13 @@ const gameState = {
     status: "Ready"
 };
 
+// Static order details for the interface; no order is generated or processed yet.
+const orderDisplay = {
+    productName: "Basic Widget",
+    requiredQuantity: "10 units",
+    status: "Pending"
+};
+
 // These fixed positions define the factory's future machine placement points.
 const productionSlots = [
     { x: 112, label: "SLOT 01" },
@@ -209,13 +216,61 @@ function drawHud() {
     drawHudCard("TIME (PLACEHOLDER)", "--:--", 690, "#afbdc9");
 }
 
+// Show placeholder order details in a separate panel below the HUD.
+function drawCurrentOrderPanel() {
+    const panelX = 76;
+    const panelY = 137;
+    const panelWidth = 808;
+    const panelHeight = 111;
+
+    context.fillStyle = "#263943";
+    context.fillRect(panelX, panelY, panelWidth, panelHeight);
+
+    context.strokeStyle = "#f3b84b";
+    context.lineWidth = 2;
+    context.strokeRect(panelX, panelY, panelWidth, panelHeight);
+
+    // A colored heading separates order information from the game HUD.
+    context.fillStyle = "#344b55";
+    context.fillRect(panelX + 2, panelY + 2, panelWidth - 4, 29);
+
+    context.fillStyle = "#f3b84b";
+    context.font = "bold 13px Segoe UI, sans-serif";
+    context.textAlign = "left";
+    context.fillText("CURRENT ORDER", panelX + 20, panelY + 21);
+
+    const details = [
+        { label: "PRODUCT", value: orderDisplay.productName, color: "#f3f5f7" },
+        { label: "REQUIRED QUANTITY", value: orderDisplay.requiredQuantity, color: "#f3f5f7" },
+        { label: "ORDER STATUS", value: orderDisplay.status, color: "#f3b84b" }
+    ];
+
+    details.forEach(function (detail, index) {
+        const detailX = panelX + 18 + index * 262;
+        const detailY = panelY + 39;
+
+        context.fillStyle = "#344b55";
+        context.fillRect(detailX, detailY, 246, 57);
+
+        context.fillStyle = "#afbdc9";
+        context.font = "bold 9px Segoe UI, sans-serif";
+        context.textAlign = "left";
+        context.fillText(detail.label, detailX + 12, detailY + 17);
+
+        context.fillStyle = detail.color;
+        context.font = "bold 14px Segoe UI, sans-serif";
+        context.fillText(detail.value, detailX + 12, detailY + 41);
+    });
+}
+
 // Draw every layer in order so the background stays behind the factory floor.
 function drawScene() {
     drawFactoryBackground();
+    drawHud();
+    drawCurrentOrderPanel();
     drawProductionSlots();
     drawConveyorBelt();
     drawPlaceholderMachines();
-    drawHud();
 }
 
 // Redraw the static scene each frame, ready for future gameplay updates.
