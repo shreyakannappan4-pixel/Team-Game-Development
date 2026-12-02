@@ -18,22 +18,35 @@ const orderDisplay = {
 
 // These fixed positions define the factory's future machine placement points.
 const productionSlots = [
-    { x: 112, label: "SLOT 01" },
-    { x: 300, label: "SLOT 02" },
-    { x: 488, label: "SLOT 03" },
-    { x: 676, label: "SLOT 04" }
+    { x: 112, y: 307, width: 172, height: 126, label: "SLOT 01", occupiedBy: null },
+    { x: 300, y: 307, width: 172, height: 126, label: "SLOT 02", occupiedBy: null },
+    { x: 488, y: 307, width: 172, height: 126, label: "SLOT 03", occupiedBy: null },
+    { x: 676, y: 307, width: 172, height: 126, label: "SLOT 04", occupiedBy: null }
 ];
 
 // Machine positions are shared by drawing and mouse interaction.
 const machines = [
-    { x: 137, y: 327, name: "ASSEMBLER", color: "#e1a94e" },
-    { x: 513, y: 327, name: "PRESS", color: "#72a6aa" }
+    { x: 137, y: 327, slotIndex: 0, name: "ASSEMBLER", color: "#e1a94e" },
+    { x: 513, y: 327, slotIndex: 2, name: "PRESS", color: "#72a6aa" }
 ];
+
+const MACHINE_WIDTH = 122;
+const SLOT_SNAP_DISTANCE = 70;
+
+// Record each machine's initial valid position as its starting occupied slot.
+machines.forEach(function (machine) {
+    machine.lastValidX = machine.x;
+    machine.lastValidY = machine.y;
+    productionSlots[machine.slotIndex].occupiedBy = machine;
+});
 
 let selectedMachine = null;
 let isDraggingMachine = false;
 let dragOffsetX = 0;
 let dragOffsetY = 0;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragStartSlotIndex = null;
 
 // Draw the existing factory setting behind the production floor.
 function drawFactoryBackground() {
@@ -103,19 +116,25 @@ function drawProductionSlots() {
     context.fillText("PRODUCTION AREA", 100, 292);
 
     productionSlots.forEach(function (slot) {
-        context.fillStyle = "#344b55";
-        context.fillRect(slot.x, 307, 172, 126);
+        const isOccupied = slot.occupiedBy !== null;
 
-        context.strokeStyle = "#82949a";
+        context.fillStyle = isOccupied ? "#405c53" : "#344b55";
+        context.fillRect(slot.x, slot.y, slot.width, slot.height);
+
+        context.strokeStyle = isOccupied ? "#a8d7a8" : "#82949a";
         context.lineWidth = 2;
-        context.setLineDash([7, 5]);
-        context.strokeRect(slot.x + 5, 312, 162, 116);
+        context.setLineDash(isOccupied ? [] : [7, 5]);
+        context.strokeRect(slot.x + 5, slot.y + 5, slot.width - 10, slot.height - 10);
         context.setLineDash([]);
 
-        context.fillStyle = "#d7e0df";
-        context.font = "bold 12px Segoe UI, sans-serif";
+        context.fillStyle = isOccupied ? "#a8d7a8" : "#d7e0df";
+        context.font = "bold 9px Segoe UI, sans-serif";
         context.textAlign = "center";
-        context.fillText(slot.label, slot.x + 86, 422);
+        context.fillText(
+            slot.label + (isOccupied ? " - OCCUPIED" : " - EMPTY"),
+            slot.x + slot.width / 2,
+            slot.y + 115
+        );
     });
 }
 
@@ -225,6 +244,70 @@ function getMachineAtPosition(position) {
     return null;
 }
 
+// Center a machine in its slot while leaving room for the slot label at the bottom.
+function getMachineSlotPosition(slot) {
+    return {
+        x: slot.x + (slot.width - MACHINE_WIDTH) / 2,
+        y: slot.y + 20
+    };
+}
+
+// Find the closest slot to the machine's current top-left position.
+function findNearestProductionSlot(machine) {
+    let nearestSlot = null;
+
+    productionSlots.forEach(function (slot, index) {
+        const targetPosition = getMachineSlotPosition(slot);
+        const distanceX = machine.x - targetPosition.x;
+        const distanceY = machine.y - targetPosition.y;
+        const distance = Math.sqrt(distanceX * distanceX + distanceY * distanceY);
+
+        if (!nearestSlot || distance < nearestSlot.distance) {
+            nearestSlot = {
+                slot: slot,
+                index: index,
+                position: targetPosition,
+                distance: distance
+            };
+        }
+    });
+
+    return nearestSlot;
+}
+
+// Snap to the closest slot only when it is close enough and not owned by another machine.
+function placeMachineInNearestSlot(machine) {
+    const nearest = findNearestProductionSlot(machine);
+    if (
+        !nearest ||
+        nearest.distance > SLOT_SNAP_DISTANCE ||
+        (nearest.slot.occupiedBy && nearest.slot.occupiedBy !== machine)
+    ) {
+        return false;
+    }
+
+    nearest.slot.occupiedBy = machine;
+    machine.slotIndex = nearest.index;
+    machine.x = nearest.position.x;
+    machine.y = nearest.position.y;
+    machine.lastValidX = machine.x;
+    machine.lastValidY = machine.y;
+    return true;
+}
+
+// Restore the slot and exact position that the machine had before this drag.
+function restoreMachineToPreviousPosition(machine) {
+    machine.x = dragStartX;
+    machine.y = dragStartY;
+    machine.lastValidX = dragStartX;
+    machine.lastValidY = dragStartY;
+
+    if (dragStartSlotIndex !== null) {
+        machine.slotIndex = dragStartSlotIndex;
+        productionSlots[dragStartSlotIndex].occupiedBy = machine;
+    }
+}
+
 // Select a machine on canvas press and remember where it was grabbed.
 function handleCanvasMouseDown(event) {
     if (event.button !== 0) {
@@ -244,6 +327,16 @@ function handleCanvasMouseDown(event) {
     isDraggingMachine = true;
     dragOffsetX = position.x - selectedMachine.x;
     dragOffsetY = position.y - selectedMachine.y;
+    dragStartX = selectedMachine.x;
+    dragStartY = selectedMachine.y;
+    dragStartSlotIndex = selectedMachine.slotIndex;
+
+    // Free the starting slot while dragging; it is reclaimed if placement fails.
+    const startingSlot = productionSlots[dragStartSlotIndex];
+    if (startingSlot && startingSlot.occupiedBy === selectedMachine) {
+        startingSlot.occupiedBy = null;
+    }
+
     canvas.style.cursor = "grabbing";
     event.preventDefault();
 }
@@ -273,7 +366,14 @@ function handleWindowMouseUp(event) {
         return;
     }
 
+    if (isDraggingMachine && selectedMachine) {
+        if (!placeMachineInNearestSlot(selectedMachine)) {
+            restoreMachineToPreviousPosition(selectedMachine);
+        }
+    }
+
     isDraggingMachine = false;
+    dragStartSlotIndex = null;
 
     const position = getCanvasCoordinates(event);
     if (event.target === canvas && position) {
@@ -281,6 +381,17 @@ function handleWindowMouseUp(event) {
     } else {
         canvas.style.cursor = "default";
     }
+}
+
+// Cancel safely if the browser window loses focus during a drag.
+function cancelMachineDrag() {
+    if (isDraggingMachine && selectedMachine) {
+        restoreMachineToPreviousPosition(selectedMachine);
+    }
+
+    isDraggingMachine = false;
+    dragStartSlotIndex = null;
+    canvas.style.cursor = "default";
 }
 
 // Register canvas selection and window-level drag continuation/release handlers.
@@ -291,10 +402,7 @@ function setupMachineInteraction() {
     });
     window.addEventListener("mousemove", handleWindowMouseMove);
     window.addEventListener("mouseup", handleWindowMouseUp);
-    window.addEventListener("blur", function () {
-        isDraggingMachine = false;
-        canvas.style.cursor = "default";
-    });
+    window.addEventListener("blur", cancelMachineDrag);
 }
 
 // Draw a reusable HUD card with a small label and a prominent value.
