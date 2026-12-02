@@ -104,9 +104,16 @@ let previousFrameTimestamp = null;
 // Level 1 alternates between machine-placement actions and production milestones.
 const tutorialPanel = document.getElementById("tutorial-panel");
 const tutorialStepLabel = document.getElementById("tutorial-step");
+const tutorialProgressLabel = document.getElementById("tutorial-progress-label");
 const tutorialTitle = document.getElementById("tutorial-title");
 const tutorialInstruction = document.getElementById("tutorial-instruction");
 const tutorialButton = document.getElementById("tutorial-button");
+const tutorialProgressItems = [
+    { stepIndex: 1, label: "Place the ASSEMBLER", element: document.getElementById("tutorial-progress-assembler") },
+    { stepIndex: 2, label: "Place the PRESS", element: document.getElementById("tutorial-progress-press") },
+    { stepIndex: 3, label: "Process a product", element: document.getElementById("tutorial-progress-product") },
+    { stepIndex: 4, label: "Complete the order", element: document.getElementById("tutorial-progress-order") }
+];
 
 const tutorialSteps = [
     {
@@ -160,6 +167,33 @@ let tutorialStepIndex = 0;
 let tutorialWaitingForAction = false;
 let tutorialActionComplete = false;
 let tutorialIsActive = true;
+
+// Return the highlighted machine and slot for the active placement instruction.
+function getTutorialPlacementTarget() {
+    if (!tutorialIsActive) {
+        return null;
+    }
+
+    const step = tutorialSteps[tutorialStepIndex];
+    if (!step || step.kind !== "machine") {
+        return null;
+    }
+
+    const machine = machines.find(function (item) {
+        return item.id === step.machineId;
+    });
+    const slot = productionSlots[step.targetSlotIndex];
+
+    if (!machine || !slot) {
+        return null;
+    }
+
+    return {
+        machine: machine,
+        slot: slot,
+        isComplete: tutorialActionComplete
+    };
+}
 
 // Draw the existing factory setting behind the production floor.
 function drawFactoryBackground() {
@@ -216,6 +250,8 @@ function drawFactoryBackground() {
 
 // Draw the marked bay and empty positions where future machines can be placed.
 function drawProductionSlots() {
+    const tutorialTarget = getTutorialPlacementTarget();
+
     context.fillStyle = "#263943";
     context.fillRect(76, 263, 808, 256);
 
@@ -248,6 +284,28 @@ function drawProductionSlots() {
             slot.x + slot.width / 2,
             slot.y + 115
         );
+
+        if (tutorialTarget && tutorialTarget.slot === slot) {
+            context.strokeStyle = tutorialTarget.isComplete ? "#a8d7a8" : "#62dbe8";
+            context.lineWidth = 4;
+            context.setLineDash(tutorialTarget.isComplete ? [] : [8, 4]);
+            context.strokeRect(
+                slot.x - 4,
+                slot.y - 4,
+                slot.width + 8,
+                slot.height + 8
+            );
+            context.setLineDash([]);
+
+            context.fillStyle = tutorialTarget.isComplete ? "#a8d7a8" : "#62dbe8";
+            context.font = "bold 10px Segoe UI, sans-serif";
+            context.textAlign = "center";
+            context.fillText(
+                tutorialTarget.isComplete ? "PLACED" : "DROP HERE",
+                slot.x + slot.width / 2,
+                slot.y - 5
+            );
+        }
     });
 }
 
@@ -529,6 +587,8 @@ function drawProducts() {
 
 // Add simple, static machine illustrations to two of the future placement slots.
 function drawPlaceholderMachines() {
+    const tutorialTarget = getTutorialPlacementTarget();
+
     machines.forEach(function (machine) {
         const isProcessing = machine.activeProductId !== null;
 
@@ -561,6 +621,15 @@ function drawPlaceholderMachines() {
         context.font = "bold 10px Segoe UI, sans-serif";
         context.textAlign = "center";
         context.fillText(machine.name, machine.x + 61, machine.y + 64);
+
+        // Mark the machine requested by the current placement tutorial step.
+        if (tutorialTarget && tutorialTarget.machine === machine) {
+            context.strokeStyle = tutorialTarget.isComplete ? "#a8d7a8" : "#62dbe8";
+            context.lineWidth = 4;
+            context.setLineDash(tutorialTarget.isComplete ? [] : [8, 4]);
+            context.strokeRect(machine.x - 8, machine.y - 20, 138, 106);
+            context.setLineDash([]);
+        }
 
         // A bright outline and label show which machine is processing a product.
         if (isProcessing) {
@@ -880,6 +949,57 @@ function drawCurrentOrderPanel() {
     });
 }
 
+// Update the step count and mark each tutorial milestone as current, complete, or pending.
+function renderTutorialProgress() {
+    const step = tutorialSteps[tutorialStepIndex];
+    const totalSteps = tutorialProgressItems.length;
+    const completedCount = tutorialProgressItems.filter(function (item) {
+        return item.stepIndex < tutorialStepIndex ||
+            (item.stepIndex === tutorialStepIndex && tutorialActionComplete);
+    }).length;
+    const currentItemIndex = tutorialProgressItems.findIndex(function (item) {
+        return item.stepIndex === tutorialStepIndex;
+    });
+
+    if (completedCount === totalSteps) {
+        tutorialProgressLabel.textContent = totalSteps + " OF " + totalSteps + " STEPS COMPLETE";
+    } else if (currentItemIndex === -1) {
+        tutorialProgressLabel.textContent = completedCount + " OF " + totalSteps + " STEPS COMPLETE";
+    } else {
+        tutorialProgressLabel.textContent =
+            "STEP " + (currentItemIndex + 1) + " OF " + totalSteps +
+            " | " + completedCount + " COMPLETE";
+    }
+
+    tutorialProgressItems.forEach(function (item, index) {
+        const isComplete = item.stepIndex < tutorialStepIndex ||
+            (item.stepIndex === tutorialStepIndex && tutorialActionComplete);
+        const isCurrent = item.stepIndex === tutorialStepIndex;
+
+        item.element.className = "tutorial__progress-item";
+        if (isComplete) {
+            item.element.className += " is-complete";
+        }
+        if (isCurrent) {
+            item.element.className += " is-current";
+        } else if (!isComplete) {
+            item.element.className += " is-pending";
+        }
+
+        item.element.textContent = isComplete ? "✓" : String(index + 1);
+        item.element.setAttribute(
+            "aria-label",
+            item.label + (isComplete ? ", completed" : isCurrent ? ", current step" : ", pending")
+        );
+
+        if (isCurrent) {
+            item.element.setAttribute("aria-current", "step");
+        } else {
+            item.element.removeAttribute("aria-current");
+        }
+    });
+}
+
 // Show the current tutorial step and whether the player should act or continue.
 function renderTutorialStep() {
     if (!tutorialIsActive) {
@@ -888,11 +1008,14 @@ function renderTutorialStep() {
     }
 
     const step = tutorialSteps[tutorialStepIndex];
-    const totalActionSteps = tutorialSteps.length - 1;
+    const currentItemIndex = tutorialProgressItems.findIndex(function (item) {
+        return item.stepIndex === tutorialStepIndex;
+    });
 
-    tutorialStepLabel.textContent = step.kind === "complete"
+    tutorialStepLabel.textContent = currentItemIndex === -1
         ? "LEVEL 1 TRAINING"
-        : "LEVEL 1 TRAINING - STEP " + (tutorialStepIndex + 1) + " OF " + totalActionSteps;
+        : "LEVEL 1 TRAINING - STEP " + (currentItemIndex + 1) +
+            " OF " + tutorialProgressItems.length;
     tutorialTitle.textContent = step.title;
     tutorialInstruction.textContent = tutorialActionComplete && step.successMessage
         ? step.successMessage
@@ -900,6 +1023,7 @@ function renderTutorialStep() {
     tutorialButton.textContent = tutorialActionComplete
         ? (step.continueButton || "Continue")
         : step.buttonText;
+    renderTutorialProgress();
     tutorialPanel.hidden = false;
 }
 
