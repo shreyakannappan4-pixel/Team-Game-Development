@@ -284,6 +284,26 @@ body {
     box-shadow: inset 0 2px 4px rgba(24, 37, 44, 0.35);
 }
 
+.tutorial__button--secondary {
+    display: block;
+    margin-top: 8px;
+    border: 1px solid #536b75;
+    background: #263943;
+    color: #f3f5f7;
+}
+
+.tutorial__button--secondary:hover {
+    background: #405c53;
+}
+
+.tutorial__button--secondary:active {
+    background: #344b55;
+}
+
+.tutorial__button--secondary[hidden] {
+    display: none;
+}
+
 @media (max-width: 600px) {
     body {
         place-items: start center;

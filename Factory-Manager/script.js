@@ -160,6 +160,7 @@ const tutorialProgressLabel = document.getElementById("tutorial-progress-label")
 const tutorialTitle = document.getElementById("tutorial-title");
 const tutorialInstruction = document.getElementById("tutorial-instruction");
 const tutorialButton = document.getElementById("tutorial-button");
+const restartLevelOneButton = document.getElementById("restart-level-one-button");
 const tutorialProgressItems = [
     { stepIndex: 1, label: "Place the ASSEMBLER", element: document.getElementById("tutorial-progress-assembler") },
     { stepIndex: 2, label: "Place the PRESS", element: document.getElementById("tutorial-progress-press") },
@@ -1370,11 +1371,13 @@ function renderTutorialProgress() {
 // Show the current tutorial step and whether the player should act or continue.
 function renderTutorialStep() {
     if (!tutorialIsActive) {
+        restartLevelOneButton.hidden = true;
         tutorialPanel.hidden = true;
         return;
     }
 
     const step = tutorialSteps[tutorialStepIndex];
+    restartLevelOneButton.hidden = step.kind !== "complete";
     const currentItemIndex = tutorialProgressItems.findIndex(function (item) {
         return item.stepIndex === tutorialStepIndex;
     });
@@ -1453,6 +1456,7 @@ function checkTutorialProgress() {
 
 function setupTutorial() {
     tutorialButton.addEventListener("click", handleTutorialButtonClick);
+    restartLevelOneButton.addEventListener("click", restartCurrentLevel);
     renderTutorialStep();
 }
 
