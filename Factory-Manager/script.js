@@ -169,20 +169,44 @@ function drawPlaceholderMachines() {
     });
 }
 
-// Show the starter game state so it is easy to inspect while developing.
-function drawGameStatus() {
-    context.fillStyle = "rgba(24, 37, 44, 0.88)";
-    context.fillRect(24, 22, 256, 58);
+// Draw a reusable HUD card with a small label and a prominent value.
+function drawHudCard(label, value, x, valueColor) {
+    const cardY = 37;
+    const cardWidth = 204;
+    const cardHeight = 68;
 
-    context.fillStyle = "#f3f5f7";
-    context.font = "bold 14px Segoe UI, sans-serif";
-    context.textAlign = "left";
-    context.fillText("LEVEL " + gameState.level, 40, 46);
-    context.fillText("SCORE " + gameState.score, 128, 46);
+    context.fillStyle = "#344b55";
+    context.fillRect(x, cardY, cardWidth, cardHeight);
 
-    context.fillStyle = "#a8d7a8";
-    context.font = "12px Segoe UI, sans-serif";
-    context.fillText("STATUS: " + gameState.status.toUpperCase(), 40, 66);
+    context.strokeStyle = "#536b75";
+    context.lineWidth = 1;
+    context.strokeRect(x, cardY, cardWidth, cardHeight);
+
+    context.textAlign = "center";
+    context.fillStyle = "#afbdc9";
+    context.font = "bold 10px Segoe UI, sans-serif";
+    context.fillText(label, x + cardWidth / 2, cardY + 19);
+
+    context.fillStyle = valueColor;
+    context.font = "bold 18px Segoe UI, sans-serif";
+    context.fillText(value, x + cardWidth / 2, cardY + 48);
+}
+
+// Keep all HUD information together above the production floor.
+function drawHud() {
+    context.fillStyle = "rgba(24, 37, 44, 0.94)";
+    context.fillRect(24, 20, 912, 102);
+
+    context.strokeStyle = "#536b75";
+    context.lineWidth = 2;
+    context.strokeRect(24, 20, 912, 102);
+
+    drawHudCard("CURRENT LEVEL", String(gameState.level), 42, "#f3b84b");
+    drawHudCard("CURRENT SCORE", String(gameState.score), 258, "#f3f5f7");
+    drawHudCard("GAME STATUS", gameState.status.toUpperCase(), 474, "#a8d7a8");
+
+    // This is only a display placeholder; no timer is started or updated.
+    drawHudCard("TIME (PLACEHOLDER)", "--:--", 690, "#afbdc9");
 }
 
 // Draw every layer in order so the background stays behind the factory floor.
@@ -191,7 +215,7 @@ function drawScene() {
     drawProductionSlots();
     drawConveyorBelt();
     drawPlaceholderMachines();
-    drawGameStatus();
+    drawHud();
 }
 
 // Redraw the static scene each frame, ready for future gameplay updates.
