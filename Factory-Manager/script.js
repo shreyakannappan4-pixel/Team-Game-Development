@@ -9,12 +9,33 @@ const gameState = {
     status: "Ready"
 };
 
-// Static order details for the interface; no order is generated or processed yet.
-const orderDisplay = {
-    productName: "Basic Widget",
-    requiredQuantity: "10 units",
-    status: "Pending"
-};
+// Product types all use the existing ASSEMBLER and PRESS production sequence.
+const PRODUCT_TYPES = [
+    { id: "basic-widget", name: "Basic Widget" },
+    { id: "steel-panel", name: "Steel Panel" },
+    { id: "gear-assembly", name: "Gear Assembly" }
+];
+
+let currentOrder = null;
+
+// Generate a fresh order with a supported product type and a modest target quantity.
+function generateOrder() {
+    const productTypeIndex = Math.floor(Math.random() * PRODUCT_TYPES.length);
+    const productType = PRODUCT_TYPES[productTypeIndex];
+    const requiredQuantity = 5 + Math.floor(Math.random() * 11);
+
+    currentOrder = {
+        productTypeId: productType.id,
+        productName: productType.name,
+        requiredQuantity: requiredQuantity,
+        completedQuantity: 0
+    };
+
+    return currentOrder;
+}
+
+// Create the first order before products are spawned or the scene is rendered.
+generateOrder();
 
 // These fixed positions define the factory's future machine placement points.
 const productionSlots = [
@@ -190,8 +211,18 @@ function drawConveyorBelt() {
 
 // Create a product at the left entrance of the conveyor belt.
 function spawnProduct() {
+    const productType = PRODUCT_TYPES.find(function (type) {
+        return type.id === currentOrder.productTypeId;
+    });
+
+    if (!productType) {
+        throw new Error("Cannot spawn a product for an unsupported order type.");
+    }
+
     products.push({
         id: nextProductId,
+        productTypeId: productType.id,
+        productName: productType.name,
         x: conveyor.x + 10,
         y: conveyor.y + (conveyor.height - PRODUCT_SIZE) / 2,
         width: PRODUCT_SIZE,
@@ -699,7 +730,7 @@ function drawHud() {
     drawHudCard("TIME (PLACEHOLDER)", "--:--", 690, "#afbdc9");
 }
 
-// Show placeholder order details in a separate panel below the HUD.
+// Render the current order values; new orders appear on the next game-loop draw.
 function drawCurrentOrderPanel() {
     const panelX = 76;
     const panelY = 137;
@@ -723,9 +754,17 @@ function drawCurrentOrderPanel() {
     context.fillText("CURRENT ORDER", panelX + 20, panelY + 21);
 
     const details = [
-        { label: "PRODUCT", value: orderDisplay.productName, color: "#f3f5f7" },
-        { label: "REQUIRED QUANTITY", value: orderDisplay.requiredQuantity, color: "#f3f5f7" },
-        { label: "ORDER STATUS", value: orderDisplay.status, color: "#f3b84b" }
+        { label: "PRODUCT", value: currentOrder.productName, color: "#f3f5f7" },
+        {
+            label: "REQUIRED QUANTITY",
+            value: currentOrder.requiredQuantity + " units",
+            color: "#f3f5f7"
+        },
+        {
+            label: "COMPLETED QUANTITY",
+            value: currentOrder.completedQuantity + " units",
+            color: "#f3b84b"
+        }
     ];
 
     details.forEach(function (detail, index) {
