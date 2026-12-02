@@ -32,6 +32,11 @@ const machines = [
 
 const MACHINE_WIDTH = 122;
 const SLOT_SNAP_DISTANCE = 70;
+const conveyor = { x: 100, y: 451, width: 760, height: 42 };
+const PRODUCT_SIZE = 24;
+const PRODUCT_SPEED = 110;
+const PRODUCT_SPACING = 120;
+const MAX_FRAME_DELTA = 0.05;
 
 // Record each machine's initial valid position as its starting occupied slot.
 machines.forEach(function (machine) {
@@ -47,6 +52,12 @@ let dragOffsetY = 0;
 let dragStartX = 0;
 let dragStartY = 0;
 let dragStartSlotIndex = null;
+
+// Each product keeps its own location, travel distance, speed, and movement state.
+const products = [];
+let nextProductId = 1;
+let distanceSinceLastProduct = 0;
+let previousFrameTimestamp = null;
 
 // Draw the existing factory setting behind the production floor.
 function drawFactoryBackground() {
@@ -140,28 +151,81 @@ function drawProductionSlots() {
 
 // Draw a stationary belt to connect the machine slots across the factory.
 function drawConveyorBelt() {
-    const beltX = 100;
-    const beltY = 451;
-    const beltWidth = 760;
-    const beltHeight = 42;
-
     context.fillStyle = "#18252c";
-    context.fillRect(beltX, beltY, beltWidth, beltHeight);
+    context.fillRect(conveyor.x, conveyor.y, conveyor.width, conveyor.height);
 
     context.fillStyle = "#68777b";
-    context.fillRect(beltX, beltY + 5, beltWidth, 8);
-    context.fillRect(beltX, beltY + beltHeight - 13, beltWidth, 8);
+    context.fillRect(conveyor.x, conveyor.y + 5, conveyor.width, 8);
+    context.fillRect(conveyor.x, conveyor.y + conveyor.height - 13, conveyor.width, 8);
 
     // Repeated belt plates make the conveyor recognizable without animating it.
     context.fillStyle = "#a5afb0";
-    for (let x = beltX + 14; x < beltX + beltWidth - 8; x += 32) {
-        context.fillRect(x, beltY + 15, 20, 12);
+    for (let x = conveyor.x + 14; x < conveyor.x + conveyor.width - 8; x += 32) {
+        context.fillRect(x, conveyor.y + 15, 20, 12);
     }
 
     // Conveyor rollers at both ends.
     context.fillStyle = "#f3b84b";
-    context.fillRect(beltX - 8, beltY + 3, 10, beltHeight - 6);
-    context.fillRect(beltX + beltWidth - 2, beltY + 3, 10, beltHeight - 6);
+    context.fillRect(conveyor.x - 8, conveyor.y + 3, 10, conveyor.height - 6);
+    context.fillRect(conveyor.x + conveyor.width - 2, conveyor.y + 3, 10, conveyor.height - 6);
+}
+
+// Create a product at the left entrance of the conveyor belt.
+function spawnProduct() {
+    products.push({
+        id: nextProductId,
+        x: conveyor.x + 10,
+        y: conveyor.y + (conveyor.height - PRODUCT_SIZE) / 2,
+        width: PRODUCT_SIZE,
+        height: PRODUCT_SIZE,
+        speed: PRODUCT_SPEED,
+        distanceTravelled: 0,
+        state: "on-conveyor",
+        color: "#f3b84b"
+    });
+
+    nextProductId += 1;
+}
+
+// Move products smoothly and use travelled distance to maintain consistent spacing.
+function updateProducts(deltaTime) {
+    let distanceMoved = 0;
+
+    products.forEach(function (product) {
+        distanceMoved = product.speed * deltaTime;
+        product.x += distanceMoved;
+        product.distanceTravelled += distanceMoved;
+        product.state = "on-conveyor";
+    });
+
+    distanceSinceLastProduct += distanceMoved;
+    while (distanceSinceLastProduct >= PRODUCT_SPACING) {
+        distanceSinceLastProduct -= PRODUCT_SPACING;
+        spawnProduct();
+    }
+
+    // Products leave the scene once they have travelled completely past the belt.
+    for (let index = products.length - 1; index >= 0; index -= 1) {
+        if (products[index].x >= conveyor.x + conveyor.width) {
+            products[index].state = "off-conveyor";
+            products.splice(index, 1);
+        }
+    }
+}
+
+// Draw each product above the belt so its movement is easy to follow.
+function drawProducts() {
+    products.forEach(function (product) {
+        context.fillStyle = product.color;
+        context.fillRect(product.x, product.y, product.width, product.height);
+
+        context.strokeStyle = "#704c20";
+        context.lineWidth = 2;
+        context.strokeRect(product.x, product.y, product.width, product.height);
+
+        context.fillStyle = "#fff0bc";
+        context.fillRect(product.x + 5, product.y + 5, 6, 6);
+    });
 }
 
 // Add simple, static machine illustrations to two of the future placement slots.
@@ -499,11 +563,18 @@ function drawScene() {
     drawCurrentOrderPanel();
     drawProductionSlots();
     drawConveyorBelt();
+    drawProducts();
     drawPlaceholderMachines();
 }
 
-// Redraw the static scene each frame, ready for future gameplay updates.
-function gameLoop() {
+// Update product positions using frame time, then redraw the complete game scene.
+function gameLoop(timestamp) {
+    const deltaTime = previousFrameTimestamp === null
+        ? 0
+        : Math.min((timestamp - previousFrameTimestamp) / 1000, MAX_FRAME_DELTA);
+    previousFrameTimestamp = timestamp;
+
+    updateProducts(deltaTime);
     drawScene();
     window.requestAnimationFrame(gameLoop);
 }
@@ -511,7 +582,8 @@ function gameLoop() {
 // Start the game only when the browser provided a usable 2D context.
 if (context) {
     setupMachineInteraction();
-    gameLoop();
+    spawnProduct();
+    window.requestAnimationFrame(gameLoop);
 } else {
     console.error("Factory Manager could not get a 2D canvas context.");
 }
