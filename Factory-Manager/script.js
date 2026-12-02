@@ -2,8 +2,23 @@
 const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
 
-// Draw a calm factory scene as a placeholder for future gameplay.
-function drawScene() {
+// Keep the values that describe the current game in one easy-to-find place.
+const gameState = {
+    level: 1,
+    score: 0,
+    status: "Ready"
+};
+
+// These fixed positions define the factory's future machine placement points.
+const productionSlots = [
+    { x: 112, label: "SLOT 01" },
+    { x: 300, label: "SLOT 02" },
+    { x: 488, label: "SLOT 03" },
+    { x: 676, label: "SLOT 04" }
+];
+
+// Draw the existing factory setting behind the production floor.
+function drawFactoryBackground() {
     const width = canvas.width;
     const height = canvas.height;
 
@@ -22,7 +37,7 @@ function drawScene() {
     context.closePath();
     context.fill();
 
-    // Factory buildings.
+    // The factory building remains in the background of the production area.
     context.fillStyle = "#596c78";
     context.fillRect(190, 245, 580, 185);
 
@@ -43,14 +58,10 @@ function drawScene() {
         context.fillRect(x, 340, 34, 34);
     }
 
-    // Main entrance and foreground ground.
-    context.fillStyle = "#263943";
-    context.fillRect(455, 345, 82, 85);
-
+    // Ground and the original striped path.
     context.fillStyle = "#526c55";
     context.fillRect(0, 430, width, height - 430);
 
-    // A simple striped path adds a little color to the scene.
     context.fillStyle = "#d59e53";
     context.fillRect(420, 430, 150, 110);
     context.fillStyle = "#e7bb72";
@@ -59,7 +70,131 @@ function drawScene() {
     }
 }
 
-// The animation loop redraws the scene each frame, ready for future updates.
+// Draw the marked bay and empty positions where future machines can be placed.
+function drawProductionSlots() {
+    context.fillStyle = "#263943";
+    context.fillRect(76, 263, 808, 256);
+
+    context.strokeStyle = "#536b75";
+    context.lineWidth = 2;
+    context.strokeRect(76, 263, 808, 256);
+
+    context.fillStyle = "#f3b84b";
+    context.font = "bold 17px Segoe UI, sans-serif";
+    context.textAlign = "left";
+    context.fillText("PRODUCTION AREA", 100, 292);
+
+    productionSlots.forEach(function (slot) {
+        context.fillStyle = "#344b55";
+        context.fillRect(slot.x, 307, 172, 126);
+
+        context.strokeStyle = "#82949a";
+        context.lineWidth = 2;
+        context.setLineDash([7, 5]);
+        context.strokeRect(slot.x + 5, 312, 162, 116);
+        context.setLineDash([]);
+
+        context.fillStyle = "#d7e0df";
+        context.font = "bold 12px Segoe UI, sans-serif";
+        context.textAlign = "center";
+        context.fillText(slot.label, slot.x + 86, 422);
+    });
+}
+
+// Draw a stationary belt to connect the machine slots across the factory.
+function drawConveyorBelt() {
+    const beltX = 100;
+    const beltY = 451;
+    const beltWidth = 760;
+    const beltHeight = 42;
+
+    context.fillStyle = "#18252c";
+    context.fillRect(beltX, beltY, beltWidth, beltHeight);
+
+    context.fillStyle = "#68777b";
+    context.fillRect(beltX, beltY + 5, beltWidth, 8);
+    context.fillRect(beltX, beltY + beltHeight - 13, beltWidth, 8);
+
+    // Repeated belt plates make the conveyor recognizable without animating it.
+    context.fillStyle = "#a5afb0";
+    for (let x = beltX + 14; x < beltX + beltWidth - 8; x += 32) {
+        context.fillRect(x, beltY + 15, 20, 12);
+    }
+
+    // Conveyor rollers at both ends.
+    context.fillStyle = "#f3b84b";
+    context.fillRect(beltX - 8, beltY + 3, 10, beltHeight - 6);
+    context.fillRect(beltX + beltWidth - 2, beltY + 3, 10, beltHeight - 6);
+}
+
+// Add simple, static machine illustrations to two of the future placement slots.
+function drawPlaceholderMachines() {
+    const machines = [
+        { x: 137, name: "ASSEMBLER", color: "#e1a94e" },
+        { x: 513, name: "PRESS", color: "#72a6aa" }
+    ];
+
+    machines.forEach(function (machine) {
+        const machineY = 327;
+
+        // Machine body and front panel.
+        context.fillStyle = machine.color;
+        context.fillRect(machine.x, machineY, 122, 72);
+
+        context.fillStyle = "#263943";
+        context.fillRect(machine.x + 12, machineY + 16, 42, 34);
+
+        context.fillStyle = "#f3f5f7";
+        context.fillRect(machine.x + 20, machineY + 24, 26, 18);
+
+        // Top housing, indicator lights, and feet give each placeholder a machine-like shape.
+        context.fillStyle = "#d8e0dc";
+        context.fillRect(machine.x + 64, machineY - 12, 42, 20);
+        context.fillStyle = "#40535b";
+        context.fillRect(machine.x + 70, machineY - 7, 30, 10);
+
+        context.fillStyle = "#8bc98f";
+        context.beginPath();
+        context.arc(machine.x + 110, machineY + 12, 4, 0, Math.PI * 2);
+        context.fill();
+
+        context.fillStyle = "#18252c";
+        context.fillRect(machine.x + 14, machineY + 72, 12, 7);
+        context.fillRect(machine.x + 96, machineY + 72, 12, 7);
+
+        context.fillStyle = "#ffffff";
+        context.font = "bold 10px Segoe UI, sans-serif";
+        context.textAlign = "center";
+        context.fillText(machine.name, machine.x + 61, machineY + 64);
+    });
+}
+
+// Show the starter game state so it is easy to inspect while developing.
+function drawGameStatus() {
+    context.fillStyle = "rgba(24, 37, 44, 0.88)";
+    context.fillRect(24, 22, 256, 58);
+
+    context.fillStyle = "#f3f5f7";
+    context.font = "bold 14px Segoe UI, sans-serif";
+    context.textAlign = "left";
+    context.fillText("LEVEL " + gameState.level, 40, 46);
+    context.fillText("SCORE " + gameState.score, 128, 46);
+
+    context.fillStyle = "#a8d7a8";
+    context.font = "12px Segoe UI, sans-serif";
+    context.fillText("STATUS: " + gameState.status.toUpperCase(), 40, 66);
+}
+
+// Draw every layer in order so the background stays behind the factory floor.
+function drawScene() {
+    drawFactoryBackground();
+    drawProductionSlots();
+    drawConveyorBelt();
+    drawPlaceholderMachines();
+    drawGameStatus();
+}
+
+// Redraw the static scene each frame, ready for future gameplay updates.
 function gameLoop() {
     drawScene();
     window.requestAnimationFrame(gameLoop);
