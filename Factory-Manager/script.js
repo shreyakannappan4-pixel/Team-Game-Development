@@ -16,6 +16,9 @@ const PRODUCT_TYPES = [
     { id: "gear-assembly", name: "Gear Assembly" }
 ];
 
+const REQUIRED_PRODUCTION_OPERATIONS = ["assembled", "pressed"];
+const POINTS_PER_VALID_PRODUCT = 10;
+
 let currentOrder = null;
 
 // Generate a fresh order with a supported product type and a modest target quantity.
@@ -233,7 +236,9 @@ function spawnProduct() {
         processingState: "unprocessed",
         processingMachineId: null,
         processedBy: [],
-        processingHistory: []
+        processingHistory: [],
+        orderEvaluationComplete: false,
+        countedForOrder: false
     });
 
     nextProductId += 1;
@@ -310,6 +315,36 @@ function finishProductProcessing(product) {
 
     product.processingMachineId = null;
     product.state = "on-conveyor";
+    validateProductForCurrentOrder(product);
+}
+
+// Require every production operation before checking the product against the order.
+function hasCompletedRequiredOperations(product) {
+    return REQUIRED_PRODUCTION_OPERATIONS.every(function (operation) {
+        return product.processingHistory.some(function (entry) {
+            return entry.operation === operation;
+        });
+    });
+}
+
+// Evaluate each fully processed product once; mismatches do not affect order or score.
+function validateProductForCurrentOrder(product) {
+    if (
+        product.orderEvaluationComplete ||
+        !hasCompletedRequiredOperations(product)
+    ) {
+        return false;
+    }
+
+    product.orderEvaluationComplete = true;
+    if (product.productTypeId !== currentOrder.productTypeId) {
+        return false;
+    }
+
+    product.countedForOrder = true;
+    currentOrder.completedQuantity += 1;
+    gameState.score += POINTS_PER_VALID_PRODUCT;
+    return true;
 }
 
 // Only spawn when the trailing product has travelled far enough to leave a safe gap.
