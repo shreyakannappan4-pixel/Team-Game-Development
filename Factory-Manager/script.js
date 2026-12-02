@@ -26,8 +26,26 @@ const productionSlots = [
 
 // Machine positions are shared by drawing and mouse interaction.
 const machines = [
-    { x: 137, y: 327, slotIndex: 0, name: "ASSEMBLER", color: "#e1a94e" },
-    { x: 513, y: 327, slotIndex: 2, name: "PRESS", color: "#72a6aa" }
+    {
+        id: "assembler",
+        x: 137,
+        y: 327,
+        slotIndex: 0,
+        name: "ASSEMBLER",
+        color: "#e1a94e",
+        processingResult: "assembled",
+        activeProductId: null
+    },
+    {
+        id: "press",
+        x: 513,
+        y: 327,
+        slotIndex: 2,
+        name: "PRESS",
+        color: "#72a6aa",
+        processingResult: "pressed",
+        activeProductId: null
+    }
 ];
 
 const MACHINE_WIDTH = 122;
@@ -181,25 +199,122 @@ function spawnProduct() {
         speed: PRODUCT_SPEED,
         distanceTravelled: 0,
         state: "on-conveyor",
-        color: "#f3b84b"
+        processingState: "unprocessed",
+        processingMachineId: null,
+        processedBy: []
     });
 
     nextProductId += 1;
 }
 
-// Move products smoothly and use travelled distance to maintain consistent spacing.
-function updateProducts(deltaTime) {
-    let distanceMoved = 0;
+// Find an assigned machine whose working area the product has reached.
+function findMachineForProduct(product) {
+    for (let index = 0; index < machines.length; index += 1) {
+        const machine = machines[index];
+        const assignedSlot = productionSlots[machine.slotIndex];
+        const alreadyProcessed = product.processedBy.indexOf(machine.id) !== -1;
+        const overlapsMachine = (
+            product.x + product.width >= machine.x &&
+            product.x <= machine.x + MACHINE_WIDTH
+        );
 
-    products.forEach(function (product) {
-        distanceMoved = product.speed * deltaTime;
-        product.x += distanceMoved;
-        product.distanceTravelled += distanceMoved;
-        product.state = "on-conveyor";
+        if (
+            assignedSlot &&
+            assignedSlot.occupiedBy === machine &&
+            !alreadyProcessed &&
+            overlapsMachine
+        ) {
+            return machine;
+        }
+    }
+
+    return null;
+}
+
+// Hold a product for one processing update and mark the machine as active.
+function beginProductProcessing(product, machine) {
+    product.state = "processing";
+    product.processingState = "processing";
+    product.processingMachineId = machine.id;
+    machine.activeProductId = product.id;
+}
+
+// Complete the machine-specific action and let the product move again next update.
+function finishProductProcessing(product) {
+    const machine = machines.find(function (item) {
+        return item.id === product.processingMachineId;
     });
 
-    distanceSinceLastProduct += distanceMoved;
-    while (distanceSinceLastProduct >= PRODUCT_SPACING) {
+    if (machine) {
+        product.processingState = machine.processingResult;
+        product.processedBy.push(machine.id);
+        machine.activeProductId = null;
+    }
+
+    product.processingMachineId = null;
+    product.state = "on-conveyor";
+}
+
+// Only spawn when the trailing product has travelled far enough to leave a safe gap.
+function canSpawnProduct() {
+    if (products.length === 0) {
+        return true;
+    }
+
+    let trailingProduct = products[0];
+    products.forEach(function (product) {
+        if (product.x < trailingProduct.x) {
+            trailingProduct = product;
+        }
+    });
+
+    return trailingProduct.x >= conveyor.x + 10 + PRODUCT_SPACING;
+}
+
+// Move products, hold them at active machines, and preserve spacing behind pauses.
+function updateProducts(deltaTime) {
+    products.sort(function (first, second) {
+        return second.x - first.x;
+    });
+
+    for (let index = 0; index < products.length; index += 1) {
+        const product = products[index];
+
+        // Processing completes on the next update; no gameplay countdown is used.
+        if (product.state === "processing") {
+            finishProductProcessing(product);
+            continue;
+        }
+
+        const previousX = product.x;
+        const productAhead = index > 0 ? products[index - 1] : null;
+        const maximumX = productAhead
+            ? productAhead.x - PRODUCT_SPACING
+            : Infinity;
+        const nextX = Math.min(product.x + product.speed * deltaTime, maximumX);
+        const distanceMoved = nextX - previousX;
+
+        product.x = nextX;
+        product.distanceTravelled += distanceMoved;
+
+        const machine = findMachineForProduct(product);
+        if (machine) {
+            if (machine.activeProductId === null) {
+                beginProductProcessing(product, machine);
+            } else if (machine.activeProductId !== product.id) {
+                // Wait just before a busy machine instead of passing through it.
+                product.x = previousX;
+                product.distanceTravelled -= distanceMoved;
+            }
+        }
+    }
+
+    // Product spacing is distance-based, and spawning pauses if the belt entrance is crowded.
+    distanceSinceLastProduct += PRODUCT_SPEED * deltaTime;
+    if (
+        distanceSinceLastProduct >= PRODUCT_SPACING &&
+        canSpawnProduct()
+    ) {
         distanceSinceLastProduct -= PRODUCT_SPACING;
         spawnProduct();
     }
@@ -216,21 +331,43 @@ function updateProducts(deltaTime) {
 // Draw each product above the belt so its movement is easy to follow.
 function drawProducts() {
     products.forEach(function (product) {
-        context.fillStyle = product.color;
+        const productColors = {
+            unprocessed: "#f3b84b",
+            processing: "#fff0bc",
+            assembled: "#71d6a5",
+            pressed: "#72b9dd"
+        };
+        const productMarks = {
+            processing: "!",
+            assembled: "A",
+            pressed: "P"
+        };
+
+        context.fillStyle = productColors[product.processingState] || productColors.unprocessed;
         context.fillRect(product.x, product.y, product.width, product.height);
 
-        context.strokeStyle = "#704c20";
+        context.strokeStyle = product.state === "processing" ? "#ffffff" : "#704c20";
         context.lineWidth = 2;
         context.strokeRect(product.x, product.y, product.width, product.height);
 
-        context.fillStyle = "#fff0bc";
-        context.fillRect(product.x + 5, product.y + 5, 6, 6);
+        const mark = productMarks[product.processingState];
+        if (mark) {
+            context.fillStyle = "#263943";
+            context.font = "bold 13px Segoe UI, sans-serif";
+            context.textAlign = "center";
+            context.fillText(mark, product.x + product.width / 2, product.y + 17);
+        } else {
+            context.fillStyle = "#fff0bc";
+            context.fillRect(product.x + 5, product.y + 5, 6, 6);
+        }
     });
 }
 
 // Add simple, static machine illustrations to two of the future placement slots.
 function drawPlaceholderMachines() {
     machines.forEach(function (machine) {
+        const isProcessing = machine.activeProductId !== null;
+
         // Machine body and front panel.
         context.fillStyle = machine.color;
         context.fillRect(machine.x, machine.y, 122, 72);
@@ -247,7 +384,7 @@ function drawPlaceholderMachines() {
         context.fillStyle = "#40535b";
         context.fillRect(machine.x + 70, machine.y - 7, 30, 10);
 
-        context.fillStyle = "#8bc98f";
+        context.fillStyle = isProcessing ? "#fff0bc" : "#8bc98f";
         context.beginPath();
         context.arc(machine.x + 110, machine.y + 12, 4, 0, Math.PI * 2);
         context.fill();
@@ -260,6 +397,21 @@ function drawPlaceholderMachines() {
         context.font = "bold 10px Segoe UI, sans-serif";
         context.textAlign = "center";
         context.fillText(machine.name, machine.x + 61, machine.y + 64);
+
+        // A bright outline and label show which machine is processing a product.
+        if (isProcessing) {
+            context.strokeStyle = "#fff0bc";
+            context.lineWidth = 3;
+            context.strokeRect(machine.x - 3, machine.y - 15, 128, 96);
+
+            context.fillStyle = "#fff0bc";
+            context.font = "bold 9px Segoe UI, sans-serif";
+            context.fillText(
+                machine.processingResult === "assembled" ? "ASSEMBLING" : "PRESSING",
+                machine.x + 61,
+                machine.y - 18
+            );
+        }
 
         // Outline the active machine so selection remains visible after a click.
         if (machine === selectedMachine) {
