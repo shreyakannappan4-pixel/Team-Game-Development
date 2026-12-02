@@ -201,34 +201,53 @@ function spawnProduct() {
         state: "on-conveyor",
         processingState: "unprocessed",
         processingMachineId: null,
-        processedBy: []
+        processedBy: [],
+        processingHistory: []
     });
 
     nextProductId += 1;
 }
 
-// Find an assigned machine whose working area the product has reached.
-function findMachineForProduct(product) {
-    for (let index = 0; index < machines.length; index += 1) {
-        const machine = machines[index];
+// Build the currently occupied machine route from left to right along the belt.
+function getMachinesInConveyorOrder() {
+    return machines.filter(function (machine) {
         const assignedSlot = productionSlots[machine.slotIndex];
-        const alreadyProcessed = product.processedBy.indexOf(machine.id) !== -1;
-        const overlapsMachine = (
-            product.x + product.width >= machine.x &&
-            product.x <= machine.x + MACHINE_WIDTH
-        );
+        return assignedSlot && assignedSlot.occupiedBy === machine;
+    }).sort(function (first, second) {
+        return first.x - second.x;
+    });
+}
 
-        if (
-            assignedSlot &&
-            assignedSlot.occupiedBy === machine &&
-            !alreadyProcessed &&
-            overlapsMachine
-        ) {
+// Return the next unvisited station ahead of this product in the current layout.
+function getNextMachineForProduct(product) {
+    const orderedMachines = getMachinesInConveyorOrder();
+
+    for (let index = 0; index < orderedMachines.length; index += 1) {
+        const machine = orderedMachines[index];
+        const alreadyProcessed = product.processedBy.indexOf(machine.id) !== -1;
+        const machineHasPassed = product.x > machine.x + MACHINE_WIDTH;
+
+        if (!alreadyProcessed && !machineHasPassed) {
             return machine;
         }
     }
 
     return null;
+}
+
+// Start processing only when the product reaches the next machine in its route.
+function findMachineForProduct(product) {
+    const nextMachine = getNextMachineForProduct(product);
+    if (!nextMachine) {
+        return null;
+    }
+
+    const overlapsMachine = (
+        product.x + product.width >= nextMachine.x &&
+        product.x <= nextMachine.x + MACHINE_WIDTH
+    );
+
+    return overlapsMachine ? nextMachine : null;
 }
 
 // Hold a product for one processing update and mark the machine as active.
@@ -247,7 +266,14 @@ function finishProductProcessing(product) {
 
     if (machine) {
         product.processingState = machine.processingResult;
-        product.processedBy.push(machine.id);
+        if (product.processedBy.indexOf(machine.id) === -1) {
+            product.processedBy.push(machine.id);
+            product.processingHistory.push({
+                machineId: machine.id,
+                machineName: machine.name,
+                operation: machine.processingResult
+            });
+        }
         machine.activeProductId = null;
     }
 
@@ -359,6 +385,18 @@ function drawProducts() {
         } else {
             context.fillStyle = "#fff0bc";
             context.fillRect(product.x + 5, product.y + 5, 6, 6);
+        }
+
+        // The small trail above each product shows every completed operation in order.
+        if (product.processingHistory.length > 0) {
+            const historyLabel = product.processingHistory.map(function (entry) {
+                return entry.operation === "assembled" ? "A" : "P";
+            }).join(">");
+
+            context.fillStyle = "#f3f5f7";
+            context.font = "bold 7px Segoe UI, sans-serif";
+            context.textAlign = "center";
+            context.fillText(historyLabel, product.x + product.width / 2, product.y - 2);
         }
     });
 }
