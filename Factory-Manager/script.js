@@ -416,6 +416,17 @@ function spawnProduct() {
     nextProductId += 1;
 }
 
+// Start a clean conveyor run and release any machines held by removed products.
+function resetProductLine() {
+    products.length = 0;
+    nextProductId = 1;
+    distanceSinceLastProduct = 0;
+
+    machines.forEach(function (machine) {
+        machine.activeProductId = null;
+    });
+}
+
 // Build the currently occupied machine route from left to right along the belt.
 function getMachinesInConveyorOrder() {
     return machines.filter(function (machine) {
@@ -1161,9 +1172,7 @@ function restartCurrentLevel() {
         : null;
 
     generateOrder();
-    products.length = 0;
-    nextProductId = 1;
-    distanceSinceLastProduct = 0;
+    resetProductLine();
     previousFrameTimestamp = null;
     levelTwoTimerTimestamp = null;
 
@@ -1205,12 +1214,14 @@ function formatTime(timeInSeconds) {
 // Begin Level 2 only after the player completes the Level 1 tutorial and order.
 function startLevelTwo() {
     generateOrder();
+    resetProductLine();
     gameState.level = 2;
     gameState.status = "Playing";
     gameState.timeRemainingSeconds = LEVEL_TWO_TIME_LIMIT_SECONDS;
     levelTwoTimerTimestamp = null;
     tutorialIsActive = false;
     renderTutorialStep();
+    spawnProduct();
 }
 
 // Use the full frame timestamp for an accurate timer, independent of capped product movement.
