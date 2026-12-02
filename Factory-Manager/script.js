@@ -6,8 +6,11 @@ const context = canvas.getContext("2d");
 const gameState = {
     level: 1,
     score: 0,
-    status: "Ready"
+    status: "Ready",
+    timeRemainingSeconds: null
 };
+
+const LEVEL_TWO_TIME_LIMIT_SECONDS = 120;
 
 // Product types all use the existing ASSEMBLER and PRESS production sequence.
 const PRODUCT_TYPES = [
@@ -100,6 +103,7 @@ const products = [];
 let nextProductId = 1;
 let distanceSinceLastProduct = 0;
 let previousFrameTimestamp = null;
+let levelTwoTimerTimestamp = null;
 
 // Level 1 alternates between machine-placement actions and production milestones.
 const tutorialPanel = document.getElementById("tutorial-panel");
@@ -158,8 +162,8 @@ const tutorialSteps = [
     {
         kind: "complete",
         title: "Level 1 Training Complete",
-        instruction: "You can keep playing and arrange the machines in other production slots. Products will follow the machines' left-to-right order.",
-        buttonText: "Close Tutorial"
+        instruction: "Level 1 is complete. Start Level 2 when you are ready; it adds a two-minute countdown.",
+        buttonText: "Start Level 2"
     }
 ];
 
@@ -890,9 +894,63 @@ function drawHud() {
     drawHudCard("CURRENT SCORE", String(gameState.score), 258, "#f3f5f7");
     drawHudCard("GAME STATUS", gameState.status.toUpperCase(), 474, "#a8d7a8");
 
-    // This is only a display placeholder; no timer is started or updated.
-    drawHudCard("TIME (PLACEHOLDER)", "--:--", 690, "#afbdc9");
+    const timerLabel = gameState.level === 2
+        ? formatTime(gameState.timeRemainingSeconds)
+        : "--:--";
+    const timerTitle = gameState.level === 2 ? "TIME REMAINING" : "TIME (NO LIMIT)";
+    const timerColor = gameState.level === 2 ? "#f3b84b" : "#afbdc9";
+    drawHudCard(timerTitle, timerLabel, 690, timerColor);
 }
+
+// Show whole remaining seconds in a consistent minutes-and-seconds format.
+function formatTime(timeInSeconds) {
+    const wholeSeconds = Math.ceil(timeInSeconds);
+    const minutes = Math.floor(wholeSeconds / 60);
+    const seconds = wholeSeconds % 60;
+    const minuteText = minutes < 10 ? "0" + minutes : String(minutes);
+    const secondText = seconds < 10 ? "0" + seconds : String(seconds);
+
+    return minuteText + ":" + secondText;
+}
+
+// Begin Level 2 only after the player completes the Level 1 tutorial and order.
+function startLevelTwo() {
+    gameState.level = 2;
+    gameState.status = "Playing";
+    gameState.timeRemainingSeconds = LEVEL_TWO_TIME_LIMIT_SECONDS;
+    levelTwoTimerTimestamp = null;
+    tutorialIsActive = false;
+    renderTutorialStep();
+}
+
+// Use the full frame timestamp for an accurate timer, independent of capped product movement.
+function updateLevelTwoTimer(timestamp) {
+    if (
+        gameState.level !== 2 ||
+        gameState.status !== "Playing" ||
+        document.hidden
+    ) {
+        levelTwoTimerTimestamp = null;
+        return;
+    }
+
+    if (levelTwoTimerTimestamp !== null) {
+        const elapsedSeconds = (timestamp - levelTwoTimerTimestamp) / 1000;
+        gameState.timeRemainingSeconds = Math.max(
+            0,
+            gameState.timeRemainingSeconds - elapsedSeconds
+        );
+    }
+
+    levelTwoTimerTimestamp = timestamp;
+}
+
+// Avoid counting time while the browser tab is hidden and animation frames are suspended.
+document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+        levelTwoTimerTimestamp = null;
+    }
+});
 
 // Render the current order values; new orders appear on the next game-loop draw.
 function drawCurrentOrderPanel() {
@@ -1036,8 +1094,7 @@ function handleTutorialButtonClick() {
     const step = tutorialSteps[tutorialStepIndex];
 
     if (step.kind === "complete") {
-        tutorialIsActive = false;
-        renderTutorialStep();
+        startLevelTwo();
         return;
     }
 
@@ -1108,6 +1165,7 @@ function gameLoop(timestamp) {
         : Math.min((timestamp - previousFrameTimestamp) / 1000, MAX_FRAME_DELTA);
     previousFrameTimestamp = timestamp;
 
+    updateLevelTwoTimer(timestamp);
     updateProducts(deltaTime);
     checkTutorialProgress();
     drawScene();
