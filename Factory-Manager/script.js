@@ -51,6 +51,8 @@ const productionSlots = [
     { x: 676, y: 307, width: 172, height: 126, label: "SLOT 04", occupiedBy: null }
 ];
 
+const productionArea = { x: 76, y: 263, width: 808, height: 256 };
+
 // Machine positions are shared by drawing and mouse interaction.
 const machines = [
     {
@@ -81,7 +83,35 @@ const conveyor = { x: 100, y: 451, width: 760, height: 42 };
 const PRODUCT_SIZE = 24;
 const PRODUCT_SPEED = 110;
 const PRODUCT_SPACING = 120;
+const BLOCKER_PAUSE_SECONDS = 0.55;
+const BLOCKER_CLEARANCE = 4;
 const MAX_FRAME_DELTA = 0.05;
+
+// Each blocker moves predictably within its own section of the production area.
+const movingBlockers = [
+    {
+        id: "blocker-one",
+        x: 260,
+        y: conveyor.y + 6,
+        width: 40,
+        height: 30,
+        minX: 150,
+        maxX: 410,
+        speed: 54,
+        direction: 1
+    },
+    {
+        id: "blocker-two",
+        x: 620,
+        y: conveyor.y + 6,
+        width: 44,
+        height: 30,
+        minX: 530,
+        maxX: 790,
+        speed: 68,
+        direction: -1
+    }
+];
 
 // Record each machine's initial valid position as its starting occupied slot.
 machines.forEach(function (machine) {
@@ -257,11 +287,11 @@ function drawProductionSlots() {
     const tutorialTarget = getTutorialPlacementTarget();
 
     context.fillStyle = "#263943";
-    context.fillRect(76, 263, 808, 256);
+    context.fillRect(productionArea.x, productionArea.y, productionArea.width, productionArea.height);
 
     context.strokeStyle = "#536b75";
     context.lineWidth = 2;
-    context.strokeRect(76, 263, 808, 256);
+    context.strokeRect(productionArea.x, productionArea.y, productionArea.width, productionArea.height);
 
     context.fillStyle = "#f3b84b";
     context.font = "bold 17px Segoe UI, sans-serif";
@@ -355,6 +385,8 @@ function spawnProduct() {
         speed: PRODUCT_SPEED,
         distanceTravelled: 0,
         state: "on-conveyor",
+        blockedByBlockerId: null,
+        blockPauseRemaining: 0,
         processingState: "unprocessed",
         processingMachineId: null,
         processedBy: [],
@@ -485,6 +517,51 @@ function canSpawnProduct() {
     return trailingProduct.x >= conveyor.x + 10 + PRODUCT_SPACING;
 }
 
+// Move Level 2 blockers back and forth while keeping their full bodies in bounds.
+function updateMovingBlockers(deltaTime) {
+    if (gameState.level !== 2 || gameState.status !== "Playing") {
+        return;
+    }
+
+    movingBlockers.forEach(function (blocker) {
+        blocker.x += blocker.speed * blocker.direction * deltaTime;
+
+        if (blocker.x <= blocker.minX) {
+            blocker.x = blocker.minX;
+            blocker.direction = 1;
+        } else if (blocker.x >= blocker.maxX) {
+            blocker.x = blocker.maxX;
+            blocker.direction = -1;
+        }
+    });
+}
+
+// Check the product's next position against the moving blocker rectangles.
+function findBlockerCollision(product, nextX) {
+    if (gameState.level !== 2) {
+        return null;
+    }
+
+    return movingBlockers.find(function (blocker) {
+        const overlapsHorizontally =
+            nextX + product.width > blocker.x &&
+            nextX < blocker.x + blocker.width;
+        const overlapsVertically =
+            product.y + product.height > blocker.y &&
+            product.y < blocker.y + blocker.height;
+
+        return overlapsHorizontally && overlapsVertically;
+    }) || null;
+}
+
+// A waiting product can move again once the blocker has cleared its immediate path.
+function hasClearPathPastBlocker(product, blocker) {
+    const gapAhead = blocker.x - (product.x + product.width);
+    const gapBehind = product.x - (blocker.x + blocker.width);
+
+    return gapAhead >= BLOCKER_CLEARANCE || gapBehind >= BLOCKER_CLEARANCE;
+}
+
 // Move products, hold them at active machines, and preserve spacing behind pauses.
 function updateProducts(deltaTime) {
     products.sort(function (first, second) {
@@ -500,6 +577,35 @@ function updateProducts(deltaTime) {
             continue;
         }
 
+        if (product.state === "blocked") {
+            const blocker = gameState.level === 2
+                ? movingBlockers.find(function (item) {
+                    return item.id === product.blockedByBlockerId;
+                })
+                : null;
+
+            if (!blocker) {
+                product.state = "on-conveyor";
+                product.blockedByBlockerId = null;
+                product.blockPauseRemaining = 0;
+            } else {
+                product.blockPauseRemaining = Math.max(
+                    0,
+                    product.blockPauseRemaining - deltaTime
+                );
+
+                if (
+                    product.blockPauseRemaining > 0 ||
+                    !hasClearPathPastBlocker(product, blocker)
+                ) {
+                    continue;
+                }
+
+                product.state = "on-conveyor";
+                product.blockedByBlockerId = null;
+            }
+        }
+
         const previousX = product.x;
         const productAhead = index > 0 ? products[index - 1] : null;
         const maximumX = productAhead
@@ -510,6 +616,16 @@ function updateProducts(deltaTime) {
 
         product.x = nextX;
         product.distanceTravelled += distanceMoved;
+
+        const blocker = findBlockerCollision(product, nextX);
+        if (blocker) {
+            product.x = previousX;
+            product.distanceTravelled -= distanceMoved;
+            product.state = "blocked";
+            product.blockedByBlockerId = blocker.id;
+            product.blockPauseRemaining = BLOCKER_PAUSE_SECONDS;
+            continue;
+        }
 
         const machine = findMachineForProduct(product);
         if (machine) {
@@ -542,6 +658,30 @@ function updateProducts(deltaTime) {
     }
 }
 
+// Keep blockers out of Level 1 and draw them beneath products on the conveyor.
+function drawMovingBlockers() {
+    if (gameState.level !== 2) {
+        return;
+    }
+
+    movingBlockers.forEach(function (blocker) {
+        context.fillStyle = "#8f3548";
+        context.fillRect(blocker.x, blocker.y, blocker.width, blocker.height);
+
+        context.strokeStyle = "#ff8a73";
+        context.lineWidth = 2;
+        context.strokeRect(blocker.x, blocker.y, blocker.width, blocker.height);
+
+        context.fillStyle = "#f3b84b";
+        context.fillRect(blocker.x + 5, blocker.y + 5, blocker.width - 10, 5);
+
+        context.fillStyle = "#fff0bc";
+        context.font = "bold 15px Segoe UI, sans-serif";
+        context.textAlign = "center";
+        context.fillText("!", blocker.x + blocker.width / 2, blocker.y + 24);
+    });
+}
+
 // Draw each product above the belt so its movement is easy to follow.
 function drawProducts() {
     products.forEach(function (product) {
@@ -560,7 +700,11 @@ function drawProducts() {
         context.fillStyle = productColors[product.processingState] || productColors.unprocessed;
         context.fillRect(product.x, product.y, product.width, product.height);
 
-        context.strokeStyle = product.state === "processing" ? "#ffffff" : "#704c20";
+        context.strokeStyle = product.state === "blocked"
+            ? "#ff6b5b"
+            : product.state === "processing"
+                ? "#ffffff"
+                : "#704c20";
         context.lineWidth = 2;
         context.strokeRect(product.x, product.y, product.width, product.height);
 
@@ -1154,6 +1298,7 @@ function drawScene() {
     drawCurrentOrderPanel();
     drawProductionSlots();
     drawConveyorBelt();
+    drawMovingBlockers();
     drawProducts();
     drawPlaceholderMachines();
 }
@@ -1166,6 +1311,7 @@ function gameLoop(timestamp) {
     previousFrameTimestamp = timestamp;
 
     updateLevelTwoTimer(timestamp);
+    updateMovingBlockers(deltaTime);
     updateProducts(deltaTime);
     checkTutorialProgress();
     drawScene();
