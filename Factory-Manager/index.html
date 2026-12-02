@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="A simple starting point for the Factory Manager browser game.">
+    <title>Factory Manager</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="game">
+        <header class="game__header">
+            <p class="game__eyebrow">A small business, a big factory</p>
+            <h1>Factory Manager</h1>
+            <p class="game__intro">Your factory is ready for its next chapter.</p>
+        </header>
+
+        <section class="game__screen" aria-label="Game screen">
+            <canvas
+                id="game-canvas"
+                width="960"
+                height="540"
+                aria-label="A quiet factory beneath a bright sky"
+                role="img"
+            >
+                Your browser does not support the HTML canvas element.
+            </canvas>
+        </section>
+
+        <footer class="game__footer">Factory Manager · Early development</footer>
+    </main>
+
+    <script src="script.js" defer></script>
+</body>
+</html>

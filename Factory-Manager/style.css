@@ -1,0 +1,73 @@
+/* Keep the starter game centered and comfortable on both large and small screens. */
+:root {
+    color-scheme: dark;
+    font-family: "Segoe UI", Tahoma, sans-serif;
+    background: #101923;
+    color: #f3f5f7;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    display: grid;
+    place-items: center;
+    padding: 32px 20px;
+    background:
+        radial-gradient(ellipse at top, rgba(47, 78, 93, 0.4), transparent 55%),
+        #101923;
+}
+
+.game {
+    width: min(100%, 1000px);
+}
+
+.game__header {
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+.game__eyebrow {
+    margin: 0 0 8px;
+    color: #f3b84b;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.game__header h1 {
+    margin: 0;
+    font-size: clamp(2rem, 6vw, 3.25rem);
+    line-height: 1.1;
+}
+
+.game__intro {
+    margin: 10px 0 0;
+    color: #afbdc9;
+}
+
+.game__screen {
+    overflow: hidden;
+    border: 1px solid #536474;
+    border-radius: 12px;
+    background: #a7d8e8;
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.35);
+}
+
+#game-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.game__footer {
+    margin-top: 14px;
+    color: #81909d;
+    font-size: 0.8rem;
+    text-align: center;
+}
