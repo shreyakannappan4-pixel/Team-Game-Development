@@ -130,6 +130,28 @@ body {
     font-weight: 700;
 }
 
+.game-result__restart {
+    min-height: 40px;
+    margin-top: 16px;
+    padding: 8px 20px;
+    border: 0;
+    border-radius: 6px;
+    background: #f3b84b;
+    color: #18252c;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+}
+
+.game-result__restart:hover {
+    background: #ffd273;
+}
+
+.game-result__restart:focus-visible {
+    outline: 3px solid #f3f5f7;
+    outline-offset: 3px;
+}
+
 .tutorial-panel {
     position: absolute;
     z-index: 2;
@@ -252,11 +274,11 @@ body {
     }
 
     .game-result__card {
-        padding: 10px 12px;
+        padding: 5px 10px;
     }
 
     .game-result__eyebrow {
-        margin-bottom: 4px;
+        margin-bottom: 2px;
         font-size: 0.65rem;
     }
 
@@ -266,14 +288,21 @@ body {
     }
 
     .game-result__message {
-        margin: 6px 0 8px;
-        font-size: 0.82rem;
-        line-height: 1.2;
+        margin: 3px 0 5px;
+        font-size: 0.8rem;
+        line-height: 1.15;
     }
 
     .game-result__score {
-        padding: 7px;
+        padding: 4px;
         font-size: 0.82rem;
+    }
+
+    .game-result__restart {
+        min-height: 28px;
+        margin-top: 8px;
+        padding: 5px 12px;
+        font-size: 0.8rem;
     }
 
     .tutorial-panel {

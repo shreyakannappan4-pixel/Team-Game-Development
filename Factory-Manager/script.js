@@ -5,6 +5,7 @@ const gameResult = document.getElementById("game-result");
 const gameResultTitle = document.getElementById("game-result-title");
 const gameResultMessage = document.getElementById("game-result-message");
 const gameResultScore = document.getElementById("game-result-score");
+const restartButton = document.getElementById("restart-button");
 
 // Keep the values that describe the current game in one easy-to-find place.
 const gameState = {
@@ -117,11 +118,24 @@ const movingBlockers = [
     }
 ];
 
+const initialBlockerStates = movingBlockers.map(function (blocker) {
+    return { x: blocker.x, direction: blocker.direction };
+});
+
 // Record each machine's initial valid position as its starting occupied slot.
 machines.forEach(function (machine) {
     machine.lastValidX = machine.x;
     machine.lastValidY = machine.y;
     productionSlots[machine.slotIndex].occupiedBy = machine;
+});
+
+const initialMachineStates = machines.map(function (machine) {
+    return {
+        id: machine.id,
+        x: machine.x,
+        y: machine.y,
+        slotIndex: machine.slotIndex
+    };
 });
 
 let selectedMachine = null;
@@ -1103,6 +1117,77 @@ function finishGame(result) {
     cancelMachineDrag();
 }
 
+// Restore the starting machine slots and blocker positions for a fresh level attempt.
+function resetFactoryLayout() {
+    productionSlots.forEach(function (slot) {
+        slot.occupiedBy = null;
+    });
+
+    machines.forEach(function (machine) {
+        const initialState = initialMachineStates.find(function (state) {
+            return state.id === machine.id;
+        });
+
+        machine.x = initialState.x;
+        machine.y = initialState.y;
+        machine.slotIndex = initialState.slotIndex;
+        machine.lastValidX = initialState.x;
+        machine.lastValidY = initialState.y;
+        machine.activeProductId = null;
+        productionSlots[initialState.slotIndex].occupiedBy = machine;
+    });
+
+    movingBlockers.forEach(function (blocker, index) {
+        blocker.x = initialBlockerStates[index].x;
+        blocker.direction = initialBlockerStates[index].direction;
+    });
+}
+
+// Restart the selected level without creating another animation-frame loop.
+function restartCurrentLevel() {
+    const levelToRestart = gameState.level;
+
+    cancelMachineDrag();
+    resetFactoryLayout();
+
+    gameState.level = levelToRestart;
+    gameState.score = 0;
+    gameState.status = levelToRestart === 2 ? "Playing" : "Ready";
+    gameState.timeRemainingSeconds = levelToRestart === 2
+        ? LEVEL_TWO_TIME_LIMIT_SECONDS
+        : null;
+
+    generateOrder();
+    products.length = 0;
+    nextProductId = 1;
+    distanceSinceLastProduct = 0;
+    previousFrameTimestamp = null;
+    levelTwoTimerTimestamp = null;
+
+    selectedMachine = null;
+    isDraggingMachine = false;
+    dragOffsetX = 0;
+    dragOffsetY = 0;
+    dragStartX = 0;
+    dragStartY = 0;
+    dragStartSlotIndex = null;
+    canvas.style.cursor = "default";
+
+    tutorialStepIndex = 0;
+    tutorialWaitingForAction = false;
+    tutorialActionComplete = false;
+    tutorialIsActive = levelToRestart === 1;
+
+    gameResult.className = "game-result";
+    gameResultTitle.textContent = "";
+    gameResultMessage.textContent = "";
+    gameResultScore.textContent = "";
+    gameResult.hidden = true;
+
+    renderTutorialStep();
+    spawnProduct();
+}
+
 // Show whole remaining seconds in a consistent minutes-and-seconds format.
 function formatTime(timeInSeconds) {
     const wholeSeconds = Math.ceil(timeInSeconds);
@@ -1357,6 +1442,10 @@ function setupTutorial() {
     renderTutorialStep();
 }
 
+function setupGameResultControls() {
+    restartButton.addEventListener("click", restartCurrentLevel);
+}
+
 // Draw every layer in order so the background stays behind the factory floor.
 function drawScene() {
     drawFactoryBackground();
@@ -1394,6 +1483,7 @@ function gameLoop(timestamp) {
 if (context) {
     setupMachineInteraction();
     setupTutorial();
+    setupGameResultControls();
     spawnProduct();
     window.requestAnimationFrame(gameLoop);
 } else {
