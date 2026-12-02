@@ -1,6 +1,10 @@
 // Find the canvas and its 2D drawing context before starting the game.
 const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
+const gameResult = document.getElementById("game-result");
+const gameResultTitle = document.getElementById("game-result-title");
+const gameResultMessage = document.getElementById("game-result-message");
+const gameResultScore = document.getElementById("game-result-score");
 
 // Keep the values that describe the current game in one easy-to-find place.
 const gameState = {
@@ -484,6 +488,8 @@ function hasCompletedRequiredOperations(product) {
 // Evaluate each fully processed product once; mismatches do not affect order or score.
 function validateProductForCurrentOrder(product) {
     if (
+        isGameEnded() ||
+        (gameState.level === 2 && gameState.status !== "Playing") ||
         product.orderEvaluationComplete ||
         !hasCompletedRequiredOperations(product)
     ) {
@@ -498,6 +504,14 @@ function validateProductForCurrentOrder(product) {
     product.countedForOrder = true;
     currentOrder.completedQuantity += 1;
     gameState.score += POINTS_PER_VALID_PRODUCT;
+
+    if (
+        gameState.level === 2 &&
+        currentOrder.completedQuantity >= currentOrder.requiredQuantity
+    ) {
+        finishGame("win");
+    }
+
     return true;
 }
 
@@ -564,16 +578,27 @@ function hasClearPathPastBlocker(product, blocker) {
 
 // Move products, hold them at active machines, and preserve spacing behind pauses.
 function updateProducts(deltaTime) {
+    if (isGameEnded()) {
+        return;
+    }
+
     products.sort(function (first, second) {
         return second.x - first.x;
     });
 
     for (let index = 0; index < products.length; index += 1) {
+        if (isGameEnded()) {
+            return;
+        }
+
         const product = products[index];
 
         // Processing completes on the next update; no gameplay countdown is used.
         if (product.state === "processing") {
             finishProductProcessing(product);
+            if (isGameEnded()) {
+                return;
+            }
             continue;
         }
 
@@ -907,7 +932,7 @@ function restoreMachineToPreviousPosition(machine) {
 
 // Select a machine on canvas press and remember where it was grabbed.
 function handleCanvasMouseDown(event) {
-    if (event.button !== 0) {
+    if (isGameEnded() || event.button !== 0) {
         return;
     }
 
@@ -940,6 +965,10 @@ function handleCanvasMouseDown(event) {
 
 // Update the selected machine while the mouse is held, even outside the canvas.
 function handleWindowMouseMove(event) {
+    if (isGameEnded()) {
+        return;
+    }
+
     const position = getCanvasCoordinates(event);
     if (!position) {
         return;
@@ -959,6 +988,10 @@ function handleWindowMouseMove(event) {
 
 // End the drag on release and keep the selected-machine highlight in place.
 function handleWindowMouseUp(event) {
+    if (isGameEnded()) {
+        return;
+    }
+
     if (event.button !== 0) {
         return;
     }
@@ -1046,6 +1079,30 @@ function drawHud() {
     drawHudCard(timerTitle, timerLabel, 690, timerColor);
 }
 
+// Keep terminal results visible while all gameplay updates are stopped.
+function isGameEnded() {
+    return gameState.status === "Won" || gameState.status === "Game Over";
+}
+
+function finishGame(result) {
+    if (isGameEnded() || gameState.level !== 2) {
+        return;
+    }
+
+    gameState.status = result === "win" ? "Won" : "Game Over";
+    gameResult.className = result === "win"
+        ? "game-result game-result--win"
+        : "game-result game-result--loss";
+    gameResultTitle.textContent = result === "win" ? "YOU WIN!" : "GAME OVER";
+    gameResultMessage.textContent = result === "win"
+        ? "You completed the Level 2 order before time ran out."
+        : "The countdown reached zero before the order was complete.";
+    gameResultScore.textContent = "FINAL SCORE: " + gameState.score;
+    gameResult.hidden = false;
+
+    cancelMachineDrag();
+}
+
 // Show whole remaining seconds in a consistent minutes-and-seconds format.
 function formatTime(timeInSeconds) {
     const wholeSeconds = Math.ceil(timeInSeconds);
@@ -1059,6 +1116,7 @@ function formatTime(timeInSeconds) {
 
 // Begin Level 2 only after the player completes the Level 1 tutorial and order.
 function startLevelTwo() {
+    generateOrder();
     gameState.level = 2;
     gameState.status = "Playing";
     gameState.timeRemainingSeconds = LEVEL_TWO_TIME_LIMIT_SECONDS;
@@ -1084,6 +1142,14 @@ function updateLevelTwoTimer(timestamp) {
             0,
             gameState.timeRemainingSeconds - elapsedSeconds
         );
+
+        if (gameState.timeRemainingSeconds === 0) {
+            finishGame(
+                currentOrder.completedQuantity >= currentOrder.requiredQuantity
+                    ? "win"
+                    : "lose"
+            );
+        }
     }
 
     levelTwoTimerTimestamp = timestamp;
@@ -1229,7 +1295,7 @@ function renderTutorialStep() {
     tutorialPanel.hidden = false;
 }
 
-// Advance information steps, begin an action, or close the finished tutorial.
+// Advance tutorial steps, begin actions, or enter Level 2 after training is complete.
 function handleTutorialButtonClick() {
     if (!tutorialIsActive) {
         return;
@@ -1310,10 +1376,16 @@ function gameLoop(timestamp) {
         : Math.min((timestamp - previousFrameTimestamp) / 1000, MAX_FRAME_DELTA);
     previousFrameTimestamp = timestamp;
 
-    updateLevelTwoTimer(timestamp);
-    updateMovingBlockers(deltaTime);
-    updateProducts(deltaTime);
-    checkTutorialProgress();
+    if (!isGameEnded()) {
+        updateLevelTwoTimer(timestamp);
+
+        if (!isGameEnded()) {
+            updateMovingBlockers(deltaTime);
+            updateProducts(deltaTime);
+            checkTutorialProgress();
+        }
+    }
+
     drawScene();
     window.requestAnimationFrame(gameLoop);
 }
