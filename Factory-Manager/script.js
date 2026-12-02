@@ -101,6 +101,66 @@ let nextProductId = 1;
 let distanceSinceLastProduct = 0;
 let previousFrameTimestamp = null;
 
+// Level 1 alternates between machine-placement actions and production milestones.
+const tutorialPanel = document.getElementById("tutorial-panel");
+const tutorialStepLabel = document.getElementById("tutorial-step");
+const tutorialTitle = document.getElementById("tutorial-title");
+const tutorialInstruction = document.getElementById("tutorial-instruction");
+const tutorialButton = document.getElementById("tutorial-button");
+
+const tutorialSteps = [
+    {
+        kind: "info",
+        title: "Welcome to Level 1 Training",
+        instruction: "Learn to place your machines, follow a product through the factory, and complete the current order. There is no time limit.",
+        buttonText: "Begin Training"
+    },
+    {
+        kind: "machine",
+        machineId: "assembler",
+        targetSlotIndex: 1,
+        title: "Place the ASSEMBLER",
+        instruction: "Click Start Step, then drag the ASSEMBLER from SLOT 01 into SLOT 02 and release it.",
+        successMessage: "The ASSEMBLER is in SLOT 02. Products will be assembled when they reach its position.",
+        buttonText: "Start Step"
+    },
+    {
+        kind: "machine",
+        machineId: "press",
+        targetSlotIndex: 3,
+        title: "Place the PRESS",
+        instruction: "Click Start Step, then drag the PRESS from SLOT 03 into SLOT 04 and release it.",
+        successMessage: "The PRESS is in SLOT 04. Products will be pressed after they reach the ASSEMBLER.",
+        buttonText: "Start Step"
+    },
+    {
+        kind: "first-product",
+        title: "Follow a Product",
+        instruction: "Watch a product travel left to right on the conveyor. It pauses at each machine, changes state, and earns points when it matches the order.",
+        successMessage: "A matching product completed both machine operations. Check the completed quantity and score in the HUD.",
+        buttonText: "Watch Production"
+    },
+    {
+        kind: "complete-order",
+        title: "Complete the Current Order",
+        instruction: "Keep the factory running until the completed quantity reaches the required quantity. Matching products continue to earn points, and there is no time pressure.",
+        successMessage: "The current order quantity is complete. You have finished the Level 1 training steps.",
+        buttonText: "Watch Order",
+        continueButton: "Finish Training"
+    },
+    {
+        kind: "complete",
+        title: "Level 1 Training Complete",
+        instruction: "You can keep playing and arrange the machines in other production slots. Products will follow the machines' left-to-right order.",
+        buttonText: "Close Tutorial"
+    }
+];
+
+let tutorialStepIndex = 0;
+let tutorialWaitingForAction = false;
+let tutorialActionComplete = false;
+let tutorialIsActive = true;
+
 // Draw the existing factory setting behind the production floor.
 function drawFactoryBackground() {
     const width = canvas.width;
@@ -820,6 +880,92 @@ function drawCurrentOrderPanel() {
     });
 }
 
+// Show the current tutorial step and whether the player should act or continue.
+function renderTutorialStep() {
+    if (!tutorialIsActive) {
+        tutorialPanel.hidden = true;
+        return;
+    }
+
+    const step = tutorialSteps[tutorialStepIndex];
+    const totalActionSteps = tutorialSteps.length - 1;
+
+    tutorialStepLabel.textContent = step.kind === "complete"
+        ? "LEVEL 1 TRAINING"
+        : "LEVEL 1 TRAINING - STEP " + (tutorialStepIndex + 1) + " OF " + totalActionSteps;
+    tutorialTitle.textContent = step.title;
+    tutorialInstruction.textContent = tutorialActionComplete && step.successMessage
+        ? step.successMessage
+        : step.instruction;
+    tutorialButton.textContent = tutorialActionComplete
+        ? (step.continueButton || "Continue")
+        : step.buttonText;
+    tutorialPanel.hidden = false;
+}
+
+// Advance information steps, begin an action, or close the finished tutorial.
+function handleTutorialButtonClick() {
+    if (!tutorialIsActive) {
+        return;
+    }
+
+    const step = tutorialSteps[tutorialStepIndex];
+
+    if (step.kind === "complete") {
+        tutorialIsActive = false;
+        renderTutorialStep();
+        return;
+    }
+
+    if (step.kind === "info" || tutorialActionComplete) {
+        tutorialStepIndex += 1;
+        tutorialActionComplete = false;
+        tutorialWaitingForAction = false;
+        renderTutorialStep();
+        return;
+    }
+
+    // Hide the instruction while the player uses the canvas to complete the step.
+    tutorialWaitingForAction = true;
+    tutorialPanel.hidden = true;
+}
+
+// Check tutorial actions against the live machine and order state.
+function checkTutorialProgress() {
+    if (!tutorialIsActive || !tutorialWaitingForAction) {
+        return;
+    }
+
+    const step = tutorialSteps[tutorialStepIndex];
+    let stepIsComplete = false;
+
+    if (step.kind === "machine") {
+        const machine = machines.find(function (item) {
+            return item.id === step.machineId;
+        });
+        const targetSlot = productionSlots[step.targetSlotIndex];
+
+        stepIsComplete = machine &&
+            machine.slotIndex === step.targetSlotIndex &&
+            targetSlot.occupiedBy === machine;
+    } else if (step.kind === "first-product") {
+        stepIsComplete = currentOrder.completedQuantity >= 1;
+    } else if (step.kind === "complete-order") {
+        stepIsComplete = currentOrder.completedQuantity >= currentOrder.requiredQuantity;
+    }
+
+    if (stepIsComplete) {
+        tutorialWaitingForAction = false;
+        tutorialActionComplete = true;
+        renderTutorialStep();
+    }
+}
+
+function setupTutorial() {
+    tutorialButton.addEventListener("click", handleTutorialButtonClick);
+    renderTutorialStep();
+}
+
 // Draw every layer in order so the background stays behind the factory floor.
 function drawScene() {
     drawFactoryBackground();
@@ -839,6 +985,7 @@ function gameLoop(timestamp) {
     previousFrameTimestamp = timestamp;
 
     updateProducts(deltaTime);
+    checkTutorialProgress();
     drawScene();
     window.requestAnimationFrame(gameLoop);
 }
@@ -846,6 +993,7 @@ function gameLoop(timestamp) {
 // Start the game only when the browser provided a usable 2D context.
 if (context) {
     setupMachineInteraction();
+    setupTutorial();
     spawnProduct();
     window.requestAnimationFrame(gameLoop);
 } else {
