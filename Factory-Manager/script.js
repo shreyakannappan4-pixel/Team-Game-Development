@@ -24,6 +24,17 @@ const productionSlots = [
     { x: 676, label: "SLOT 04" }
 ];
 
+// Machine positions are shared by drawing and mouse interaction.
+const machines = [
+    { x: 137, y: 327, name: "ASSEMBLER", color: "#e1a94e" },
+    { x: 513, y: 327, name: "PRESS", color: "#72a6aa" }
+];
+
+let selectedMachine = null;
+let isDraggingMachine = false;
+let dragOffsetX = 0;
+let dragOffsetY = 0;
+
 // Draw the existing factory setting behind the production floor.
 function drawFactoryBackground() {
     const width = canvas.width;
@@ -136,43 +147,153 @@ function drawConveyorBelt() {
 
 // Add simple, static machine illustrations to two of the future placement slots.
 function drawPlaceholderMachines() {
-    const machines = [
-        { x: 137, name: "ASSEMBLER", color: "#e1a94e" },
-        { x: 513, name: "PRESS", color: "#72a6aa" }
-    ];
-
     machines.forEach(function (machine) {
-        const machineY = 327;
-
         // Machine body and front panel.
         context.fillStyle = machine.color;
-        context.fillRect(machine.x, machineY, 122, 72);
+        context.fillRect(machine.x, machine.y, 122, 72);
 
         context.fillStyle = "#263943";
-        context.fillRect(machine.x + 12, machineY + 16, 42, 34);
+        context.fillRect(machine.x + 12, machine.y + 16, 42, 34);
 
         context.fillStyle = "#f3f5f7";
-        context.fillRect(machine.x + 20, machineY + 24, 26, 18);
+        context.fillRect(machine.x + 20, machine.y + 24, 26, 18);
 
         // Top housing, indicator lights, and feet give each placeholder a machine-like shape.
         context.fillStyle = "#d8e0dc";
-        context.fillRect(machine.x + 64, machineY - 12, 42, 20);
+        context.fillRect(machine.x + 64, machine.y - 12, 42, 20);
         context.fillStyle = "#40535b";
-        context.fillRect(machine.x + 70, machineY - 7, 30, 10);
+        context.fillRect(machine.x + 70, machine.y - 7, 30, 10);
 
         context.fillStyle = "#8bc98f";
         context.beginPath();
-        context.arc(machine.x + 110, machineY + 12, 4, 0, Math.PI * 2);
+        context.arc(machine.x + 110, machine.y + 12, 4, 0, Math.PI * 2);
         context.fill();
 
         context.fillStyle = "#18252c";
-        context.fillRect(machine.x + 14, machineY + 72, 12, 7);
-        context.fillRect(machine.x + 96, machineY + 72, 12, 7);
+        context.fillRect(machine.x + 14, machine.y + 72, 12, 7);
+        context.fillRect(machine.x + 96, machine.y + 72, 12, 7);
 
         context.fillStyle = "#ffffff";
         context.font = "bold 10px Segoe UI, sans-serif";
         context.textAlign = "center";
-        context.fillText(machine.name, machine.x + 61, machineY + 64);
+        context.fillText(machine.name, machine.x + 61, machine.y + 64);
+
+        // Outline the active machine so selection remains visible after a click.
+        if (machine === selectedMachine) {
+            context.strokeStyle = "#f3b84b";
+            context.lineWidth = 3;
+            context.setLineDash([6, 4]);
+            context.strokeRect(machine.x - 5, machine.y - 17, 132, 100);
+            context.setLineDash([]);
+        }
+    });
+}
+
+// Convert browser pointer coordinates to the canvas's 960 by 540 drawing space.
+function getCanvasCoordinates(event) {
+    const bounds = canvas.getBoundingClientRect();
+
+    if (bounds.width === 0 || bounds.height === 0) {
+        return null;
+    }
+
+    return {
+        x: (event.clientX - bounds.left) * (canvas.width / bounds.width),
+        y: (event.clientY - bounds.top) * (canvas.height / bounds.height)
+    };
+}
+
+// Return the topmost machine under the pointer, if there is one.
+function getMachineAtPosition(position) {
+    for (let index = machines.length - 1; index >= 0; index -= 1) {
+        const machine = machines[index];
+        const left = machine.x;
+        const right = machine.x + 122;
+        const top = machine.y - 12;
+        const bottom = machine.y + 79;
+
+        if (
+            position.x >= left &&
+            position.x <= right &&
+            position.y >= top &&
+            position.y <= bottom
+        ) {
+            return machine;
+        }
+    }
+
+    return null;
+}
+
+// Select a machine on canvas press and remember where it was grabbed.
+function handleCanvasMouseDown(event) {
+    if (event.button !== 0) {
+        return;
+    }
+
+    const position = getCanvasCoordinates(event);
+    if (!position) {
+        return;
+    }
+
+    selectedMachine = getMachineAtPosition(position);
+    if (!selectedMachine) {
+        return;
+    }
+
+    isDraggingMachine = true;
+    dragOffsetX = position.x - selectedMachine.x;
+    dragOffsetY = position.y - selectedMachine.y;
+    canvas.style.cursor = "grabbing";
+    event.preventDefault();
+}
+
+// Update the selected machine while the mouse is held, even outside the canvas.
+function handleWindowMouseMove(event) {
+    const position = getCanvasCoordinates(event);
+    if (!position) {
+        return;
+    }
+
+    if (isDraggingMachine && selectedMachine) {
+        selectedMachine.x = position.x - dragOffsetX;
+        selectedMachine.y = position.y - dragOffsetY;
+        event.preventDefault();
+        return;
+    }
+
+    if (event.target === canvas) {
+        canvas.style.cursor = getMachineAtPosition(position) ? "grab" : "default";
+    }
+}
+
+// End the drag on release and keep the selected-machine highlight in place.
+function handleWindowMouseUp(event) {
+    if (event.button !== 0) {
+        return;
+    }
+
+    isDraggingMachine = false;
+
+    const position = getCanvasCoordinates(event);
+    if (event.target === canvas && position) {
+        canvas.style.cursor = getMachineAtPosition(position) ? "grab" : "default";
+    } else {
+        canvas.style.cursor = "default";
+    }
+}
+
+// Register canvas selection and window-level drag continuation/release handlers.
+function setupMachineInteraction() {
+    canvas.addEventListener("mousedown", handleCanvasMouseDown);
+    canvas.addEventListener("dragstart", function (event) {
+        event.preventDefault();
+    });
+    window.addEventListener("mousemove", handleWindowMouseMove);
+    window.addEventListener("mouseup", handleWindowMouseUp);
+    window.addEventListener("blur", function () {
+        isDraggingMachine = false;
+        canvas.style.cursor = "default";
     });
 }
 
@@ -281,6 +402,7 @@ function gameLoop() {
 
 // Start the game only when the browser provided a usable 2D context.
 if (context) {
+    setupMachineInteraction();
     gameLoop();
 } else {
     console.error("Factory Manager could not get a 2D canvas context.");
