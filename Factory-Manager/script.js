@@ -312,7 +312,7 @@ function drawProductionSlots() {
     context.strokeRect(productionArea.x, productionArea.y, productionArea.width, productionArea.height);
 
     context.fillStyle = "#f3b84b";
-    context.font = "bold 17px Segoe UI, sans-serif";
+    context.font = "bold 18px Segoe UI, sans-serif";
     context.textAlign = "left";
     context.fillText("PRODUCTION AREA", 100, 292);
 
@@ -329,7 +329,7 @@ function drawProductionSlots() {
         context.setLineDash([]);
 
         context.fillStyle = isOccupied ? "#a8d7a8" : "#d7e0df";
-        context.font = "bold 9px Segoe UI, sans-serif";
+        context.font = "bold 10px Segoe UI, sans-serif";
         context.textAlign = "center";
         context.fillText(
             slot.label + (isOccupied ? " - OCCUPIED" : " - EMPTY"),
@@ -743,7 +743,7 @@ function drawProducts() {
             ? "#ff6b5b"
             : product.state === "processing"
                 ? "#ffffff"
-                : "#704c20";
+                : "#263943";
         context.lineWidth = 2;
         context.strokeRect(product.x, product.y, product.width, product.height);
 
@@ -782,6 +782,9 @@ function drawPlaceholderMachines() {
         // Machine body and front panel.
         context.fillStyle = machine.color;
         context.fillRect(machine.x, machine.y, 122, 72);
+        context.strokeStyle = "#263943";
+        context.lineWidth = 2;
+        context.strokeRect(machine.x, machine.y, 122, 72);
 
         context.fillStyle = "#263943";
         context.fillRect(machine.x + 12, machine.y + 16, 42, 34);
@@ -805,7 +808,7 @@ function drawPlaceholderMachines() {
         context.fillRect(machine.x + 96, machine.y + 72, 12, 7);
 
         context.fillStyle = "#ffffff";
-        context.font = "bold 10px Segoe UI, sans-serif";
+        context.font = "bold 11px Segoe UI, sans-serif";
         context.textAlign = "center";
         context.fillText(machine.name, machine.x + 61, machine.y + 64);
 
@@ -825,7 +828,7 @@ function drawPlaceholderMachines() {
             context.strokeRect(machine.x - 3, machine.y - 15, 128, 96);
 
             context.fillStyle = "#fff0bc";
-            context.font = "bold 9px Segoe UI, sans-serif";
+            context.font = "bold 10px Segoe UI, sans-serif";
             context.fillText(
                 machine.processingResult === "assembled" ? "ASSEMBLING" : "PRESSING",
                 machine.x + 61,
@@ -1064,11 +1067,11 @@ function drawHudCard(label, value, x, valueColor) {
 
     context.textAlign = "center";
     context.fillStyle = "#afbdc9";
-    context.font = "bold 10px Segoe UI, sans-serif";
+    context.font = "bold 11px Segoe UI, sans-serif";
     context.fillText(label, x + cardWidth / 2, cardY + 19);
 
     context.fillStyle = valueColor;
-    context.font = "bold 18px Segoe UI, sans-serif";
+    context.font = "bold 20px Segoe UI, sans-serif";
     context.fillText(value, x + cardWidth / 2, cardY + 48);
 }
 
@@ -1266,7 +1269,7 @@ function drawCurrentOrderPanel() {
     context.fillRect(panelX + 2, panelY + 2, panelWidth - 4, 29);
 
     context.fillStyle = "#f3b84b";
-    context.font = "bold 13px Segoe UI, sans-serif";
+    context.font = "bold 15px Segoe UI, sans-serif";
     context.textAlign = "left";
     context.fillText("CURRENT ORDER", panelX + 20, panelY + 21);
 
@@ -1292,12 +1295,12 @@ function drawCurrentOrderPanel() {
         context.fillRect(detailX, detailY, 246, 57);
 
         context.fillStyle = "#afbdc9";
-        context.font = "bold 9px Segoe UI, sans-serif";
+        context.font = "bold 10px Segoe UI, sans-serif";
         context.textAlign = "left";
         context.fillText(detail.label, detailX + 12, detailY + 17);
 
         context.fillStyle = detail.color;
-        context.font = "bold 14px Segoe UI, sans-serif";
+        context.font = "bold 15px Segoe UI, sans-serif";
         context.fillText(detail.value, detailX + 12, detailY + 41);
     });
 }
